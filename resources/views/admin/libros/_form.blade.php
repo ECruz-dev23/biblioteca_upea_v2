@@ -1,8 +1,10 @@
 @php($editar = $libro->exists)
+@php($panel = $panel ?? 'admin')
 
 @include('partials.errores')
 
-<form method="POST" action="{{ $editar ? route('admin.libros.update', $libro) : route('admin.libros.store') }}">
+<form method="POST" action="{{ $editar ? route($panel . '.libros.update', $libro) : route($panel . '.libros.store') }}" enctype="multipart/form-data">
+
     @csrf
     @if ($editar)
         @method('PUT')
@@ -21,6 +23,25 @@
 
     <div class="form-grid">
         <div>
+            <label>ISBN</label>
+            <input type="text" name="isbn" maxlength="20" placeholder="Ej: 978-84-376-0494-7" value="{{ old('isbn', $libro->isbn) }}">
+        </div>
+        <div></div>
+    </div>
+
+    <div class="form-grid">
+        <div>
+            <label>Portada (JPG, PNG o WEBP, máx. 2 MB)</label>
+            @if ($editar && $libro->portada_url)
+                <img src="{{ $libro->portada_url }}" alt="Portada actual" class="portada-actual">
+            @endif
+            <input type="file" name="portada" accept="image/jpeg,image/png,image/webp">
+        </div>
+        <div></div>
+    </div>
+
+    <div class="form-grid">
+        <div>
             <label>Autor *</label>
             <input type="text" name="autor" required value="{{ old('autor', $libro->autor) }}">
         </div>
@@ -33,7 +54,7 @@
     <div class="form-grid">
         <div>
             <label>Año de publicación</label>
-            <input type="number" name="anio_publicacion" @unless($editar) min="1900" max="2100" @endunless value="{{ old('anio_publicacion', $libro->anio_publicacion) }}">
+            <input type="date" name="anio_publicacion" value="{{ old('anio_publicacion', $libro->anio_publicacion) }}">
         </div>
         <div>
             <label>Categoría</label>
@@ -68,5 +89,5 @@
     @endif
 
     <button type="submit" class="btn btn-exito">{{ $editar ? 'Guardar Cambios' : 'Guardar Libro' }}</button>
-    <a href="{{ route('admin.libros.index') }}" class="btn btn-secundario">Cancelar</a>
+    <a href="{{ route($panel . '.libros.index') }}" class="btn btn-secundario">Cancelar</a>
 </form>

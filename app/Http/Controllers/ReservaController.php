@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Libro;
 use App\Models\Prestamo;
+use App\Models\Usuario;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -28,71 +29,92 @@ class ReservaController extends Controller
         return view('catalogo.mis_reservas', compact('prestamos'));
     }
 
-    // Días de plazo para devolver el libro (se calcula automáticamente)
-    const DIAS_PRESTAMO = 7;
-
     // Reserva en línea (responde JSON, lo llama catalogo.js)
-    // La fecha de préstamo SIEMPRE es la de hoy; el estudiante no la elige.
+    // - Queda "reservado" hasta que el personal entregue el libro (botón "Prestar").
+    // - Solo se permite UN libro reservado/prestado por usuario; se habilita de nuevo al devolverlo.
+    // - Reglamento: atención de 08:00 a 18:30; se retira y devuelve el mismo día.
     public function store(Request $request)
     {
         $usuario = auth()->user();
         if (!$usuario || !$usuario->esEstudiante()) {
             return response()->json(['exito' => false, 'mensaje' => 'Debes iniciar sesión como estudiante para reservar un libro.']);
         }
+        
+        $forzar = $request->boolean('forzar_horario');
+        $fueraDeHorario = !Prestamo::dentroDeHorario();
+
+        if (!Prestamo::dentroDeHorario()) {
+            return response()->json(['exito' => false, 'mensaje' => 'Las reservas se atienden de ' . Prestamo::HORA_APERTURA . ' a ' . Prestamo::HORA_CIERRE . '. Intenta nuevamente dentro de ese horario.']);
+        }
+
+        Prestamo::marcarAtrasados();
+
+        $mensajeActivo = 'Solo puedes tener un libro reservado o prestado a la vez. Podrás reservar otro cuando devuelvas el que tienes.';
+
+        if (Prestamo::usuarioTieneActivo($usuario->id_usuario)) {
+            return response()->json(['exito' => false, 'mensaje' => $mensajeActivo]);
+        }
 
         $id_libro = (int) $request->input('id_libro', 0);
         $observaciones = trim((string) $request->input('observaciones', ''));
-
-        $hoy = Carbon::now('America/La_Paz');
-        $fecha_prestamo = $hoy->toDateString();
-        $fecha_devolucion = $hoy->copy()->addDays(self::DIAS_PRESTAMO)->toDateString();
-
-        $duplicado = Prestamo::where('id_libro', $id_libro)
-            ->where('id_usuario', $usuario->id_usuario)
-            ->whereIn('estado', ['prestado', 'atrasado'])
-            ->exists();
-
-        if ($duplicado) {
-            return response()->json(['exito' => false, 'mensaje' => 'Ya tienes un préstamo activo de este libro.']);
-        }
+        
+        // Reserva confirmada fuera de horario (2.º intento): si es después del cierre queda para el
+        // siguiente día de atención, para que no se cancele de inmediato por vencimiento del día.
+        $ahora = Prestamo::ahora();
+        $hoy = ($fueraDeHorario && $ahora->format('H:i') > Prestamo::HORA_CIERRE)
+            ? $ahora->copy()->addDay()->toDateString()
+            : $ahora->toDateString();
 
         try {
-            $libro = DB::transaction(function () use ($id_libro, $usuario, $fecha_prestamo, $fecha_devolucion, $observaciones) {
+            $resultado = DB::transaction(function () use ($id_libro, $usuario, $hoy, $observaciones) {
+                // Se bloquea al usuario para que dos clics simultáneos no creen dos reservas
+                Usuario::where('id_usuario', $usuario->id_usuario)->lockForUpdate()->first();
+                if (Prestamo::usuarioTieneActivo($usuario->id_usuario)) {
+                    return 'activo';
+                }
+
                 // lockForUpdate evita que dos estudiantes tomen el último ejemplar a la vez
                 $libro = Libro::where('id_libro', $id_libro)->where('estado', 'activo')->lockForUpdate()->first();
-
                 if (!$libro || $libro->cantidad_disponible < 1) {
                     return null;
                 }
 
-                Prestamo::create([
+                $prestamo = Prestamo::create([
                     'id_libro'                  => $libro->id_libro,
                     'id_usuario'                => $usuario->id_usuario,
                     'id_registrado_por'         => $usuario->id_usuario,
                     'origen'                    => 'estudiante',
-                    'fecha_prestamo'            => $fecha_prestamo,
-                    'fecha_devolucion_esperada' => $fecha_devolucion,
+                    'fecha_prestamo'            => $hoy,
+                    'hora_reserva'              => Prestamo::ahora()->format('H:i:s'),
+                    'fecha_devolucion_esperada' => $hoy,
                     'observaciones'             => $observaciones,
-                    'estado'                    => 'prestado',
+                    'estado'                    => 'reservado',
                 ]);
+                // Se aparta el ejemplar mientras espera ser recogido
                 $libro->decrement('cantidad_disponible');
 
-                return $libro;
+                return ['libro' => $libro, 'prestamo' => $prestamo];
             });
         } catch (\Throwable $e) {
-            return response()->json(['exito' => false, 'mensaje' => 'Ocurrió un error al registrar el préstamo.']);
+            return response()->json(['exito' => false, 'mensaje' => 'Ocurrió un error al registrar la reserva.']);
         }
 
-        if (!$libro) {
+        if ($resultado === 'activo') {
+            return response()->json(['exito' => false, 'mensaje' => $mensajeActivo]);
+        }
+        if (!$resultado) {
             return response()->json(['exito' => false, 'mensaje' => 'No hay ejemplares disponibles de este libro.']);
         }
 
         return response()->json([
             'exito'            => true,
-            'mensaje'          => '¡Tu préstamo fue registrado con éxito!',
-            'titulo'           => $libro->titulo,
-            'fecha_prestamo'   => Carbon::parse($fecha_prestamo)->format('d/m/Y'),
-            'fecha_devolucion' => Carbon::parse($fecha_devolucion)->format('d/m/Y'),
+            'mensaje'          => 'Reserva registrada.',
+            'titulo'           => $resultado['libro']->titulo,
+            'fecha_prestamo'   => Carbon::parse($hoy)->format('d/m/Y'),
+            'fecha_devolucion' => Carbon::parse($hoy)->format('d/m/Y'),
+            'hora_limite'      => Prestamo::HORA_CIERRE,
+            'url_ficha'        => route('ficha', $resultado['prestamo']->id_prestamo),
+            'pdf_url'          => route('ficha.pdf', $resultado['prestamo']->id_prestamo),
         ]);
     }
 }

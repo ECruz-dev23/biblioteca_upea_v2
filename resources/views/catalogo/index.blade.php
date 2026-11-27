@@ -4,7 +4,8 @@
 
 @section('navbar')
     <nav class="navbar">
-        <div class="logo">Biblioteca <span>Ciencias del Desarrollo</span> - UPEA</div>
+                <div class="logo" style="display: flex; align-items: center; gap: 5px;">
+                    <img src="{{ asset('images/logo.png') }}" alt="Logo" class="logo-img"; style="height: 55px; width: auto; object-fit: contain;">Biblioteca <span>Ciencias del Desarrollo</span> - UPEA</div>
         <div class="navbar-links">
             <a href="{{ route('catalogo') }}" class="{{ ($vista == 'todos' && $categoria_id == '' && $busqueda == '') ? 'nav-activo' : '' }}">Todos los libros</a>
 
@@ -49,7 +50,14 @@
             <p class="subtitulo">Carrera de Ciencias del Desarrollo - UPEA · Busca, consulta y reserva material bibliográfico en línea.</p>
 
             <form method="GET" action="{{ route('catalogo') }}" class="buscador buscador-grande">
-                <input type="text" name="q" placeholder="Buscar por título, autor, código o editorial..." value="{{ $busqueda }}" autofocus>
+                <input type="text" name="q" placeholder="Buscar por título, autor, ISBN, código o editorial..." value="{{ $busqueda }}" autofocus>
+                @if ($categoria_id !== '')
+                    <input type="hidden" name="categoria" value="{{ $categoria_id }}">
+                @endif
+                @if ($vista !== 'todos')
+                    <input type="hidden" name="vista" value="{{ $vista }}">
+                @endif
+                @include('partials.selector_orden', ['opciones' => \App\Models\Libro::ORDENES, 'orden' => $orden])
                 <button type="submit" class="btn btn-primario">Buscar</button>
                 @if ($busqueda !== '' || $categoria_id !== '' || $vista !== 'todos')
                     <a href="{{ route('catalogo') }}" class="btn btn-secundario">Limpiar</a>
@@ -57,12 +65,18 @@
             </form>
         </div>
 
+
         <h2 style="margin-top:10px;">{{ $titulo_seccion }}</h2>
 
         <div class="catalogo-grid">
             @forelse ($libros as $l)
                 <div class="libro-card" onclick="verDetalle({{ $l->id_libro }})">
-                    <div class="libro-card-icono"></div>
+                    @if ($l->portada_url)
+                        <img src="{{ $l->portada_url }}" alt="Portada de {{ $l->titulo }}" class="libro-card-portada" loading="lazy">
+                    @else
+                        <div class="libro-card-icono"></div>
+                    @endif
+                    
                     <h3>{{ $l->titulo }}</h3>
                     <p class="libro-autor">{{ $l->autor }}</p>
                     <p class="libro-categoria">{{ $l->categoria->nombre ?? 'General' }}</p>
@@ -75,6 +89,8 @@
                 <p class="subtitulo">No se encontraron libros con esos criterios.</p>
             @endforelse
         </div>
+
+        {{ $libros->links() }}
     </div>
 
     <!-- ===================== MODAL: LOGIN / REGISTRO ===================== -->
@@ -174,12 +190,13 @@
             <span class="modal-cerrar" onclick="cerrarReserva()">&times;</span>
 
             <div id="reserva-formulario">
-                <h2>Solicitar préstamo</h2>
+                <h2>Reservar libro</h2>
                 <p class="subtitulo" id="reserva-titulo-libro"></p>
 
                 <div class="reserva-info">
-                    <div><span>Fecha de préstamo</span><strong>Hoy (automática)</strong></div>
-                    <div><span>Plazo de devolución</span><strong>7 días</strong></div>
+                    <div><span>Fecha de reserva</span><strong>Hoy (automática)</strong></div>
+                    <div><span>Retiro y devolución</span><strong>Hoy, hasta las {{ \App\Models\Prestamo::HORA_CIERRE }}</strong></div>
+                    <div><span>Atención</span><strong>{{ \App\Models\Prestamo::HORA_APERTURA }} a {{ \App\Models\Prestamo::HORA_CIERRE }}</strong></div>
                 </div>
 
                 <form id="form-reserva" onsubmit="return enviarReserva(event)">
@@ -187,22 +204,29 @@
                     <input type="hidden" name="id_libro" id="reserva-id-libro">
                     <label>Observaciones</label>
                     <textarea name="observaciones" rows="2" placeholder="Opcional"></textarea>
-                    <button type="submit" id="btn-confirmar-reserva" class="btn btn-exito" style="width:100%;">Confirmar préstamo</button>
+                    <button type="submit" id="btn-confirmar-reserva" class="btn btn-exito" style="width:100%;">Confirmar reserva</button>
                 </form>
             </div>
 
             <div id="reserva-confirmacion" class="confirmacion oculto">
                 <div class="confirmacion-icono"></div>
-                <h2>Préstamo registrado</h2>
-                <p class="subtitulo">Tu préstamo se generó con la fecha de hoy.</p>
-                <div class="confirmacion-detalle">
-                    <div><span>Libro</span><strong id="conf-libro"></strong></div>
-                    <div><span>Fecha de préstamo</span><strong id="conf-prestamo"></strong></div>
-                    <div><span>Devolver hasta</span><strong id="conf-devolucion"></strong></div>
+                <h2>Reserva registrada</h2>
+                <p class="subtitulo">Tu libro quedó apartado. Esta es tu ficha de préstamo; el préstamo se confirma cuando el personal te lo entregue.</p>
+                <p class="estado-reserva">Estado: <strong>Reservado</strong> &middot; retira y devuelve hoy hasta las {{ \App\Models\Prestamo::HORA_CIERRE }}</p>
+                <iframe id="ficha-frame" class="ficha-frame" title="Ficha de préstamo"></iframe>
+                <div class="requisitos-recojo">
+                    <strong>Requisitos para recoger el libro</strong>
+                    <ul>
+                        <li><b>Estudiantes:</b> carnet de identidad original y/o matrícula universitaria.</li>
+                        <li><b>Docentes:</b> carnet de identidad original y fotocopia de su memorándum de asignación.</li>
+                    </ul>
+                    <p>Todo el proceso de préstamo es estrictamente personal y presencial.</p>
                 </div>
-                <p class="confirmacion-nota">Pasa por la biblioteca a recoger tu libro.</p>
+                <p class="confirmacion-nota">Pasa por la biblioteca hoy antes de las {{ \App\Models\Prestamo::HORA_CIERRE }}; si no lo recoges, la reserva se cancela.</p>
                 <div class="confirmacion-botones">
-                    <a href="{{ route('reservas.index') }}" class="btn btn-exito">Ver mis préstamos</a>
+                    <a id="btn-ficha-pdf" href="#" target="_blank" class="btn btn-primario">Descargar Ficha (PDF)</a>
+                    <a id="btn-ficha-imprimir" href="#" target="_blank" class="btn btn-primario">Imprimir ficha</a>
+                    <a href="{{ route('reservas.index') }}" class="btn btn-exito">Ver mis reservas</a>
                     <button type="button" class="btn btn-secundario" onclick="window.location.reload()">Seguir explorando</button>
                 </div>
             </div>

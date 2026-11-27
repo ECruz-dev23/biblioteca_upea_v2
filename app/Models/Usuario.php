@@ -81,4 +81,21 @@ class Usuario extends Authenticatable
         }
         return null;
     }
+
+    public const ORDENES = [
+        'recientes'   => 'Más recientes (descendente)',
+        'antiguos'    => 'Más antiguos (ascendente)',
+        'nombre_asc'  => 'Nombre: A - Z',
+        'nombre_desc' => 'Nombre: Z - A',
+    ];
+
+    public function scopeOrdenar($query, ?string $orden)
+    {
+        return match ($orden) {
+            'antiguos'    => $query->orderBy('fecha_registro'),
+            'nombre_asc'  => $query->orderBy('nombre_completo'),
+            'nombre_desc' => $query->orderByDesc('nombre_completo'),
+            default       => $query->orderByDesc('fecha_registro'),
+        };
+    }
 }

@@ -19,9 +19,10 @@
 
         <div class="tarjeta">
             <form method="GET" action="{{ route('admin.libros.index') }}" class="buscador">
-                <input type="text" name="q" placeholder="Buscar por título, autor o código..." value="{{ $busqueda }}">
+                <input type="text" name="q" placeholder="Buscar por título, autor, ISBN o código..." value="{{ $busqueda }}">
+                @include('partials.selector_orden', ['opciones' => \App\Models\Libro::ORDENES, 'orden' => $orden])
                 <button type="submit" class="btn btn-primario">Buscar</button>
-                @if ($busqueda !== '')
+                @if ($busqueda !== '' || $orden !== 'titulo_asc')
                     <a href="{{ route('admin.libros.index') }}" class="btn btn-secundario">Limpiar</a>
                 @endif
             </form>
@@ -30,6 +31,7 @@
                 <thead>
                     <tr>
                         <th>Código</th>
+                        <th>Portada</th>
                         <th>Título</th>
                         <th>Autor</th>
                         <th>Categoría</th>
@@ -43,6 +45,15 @@
                     @forelse ($libros as $l)
                         <tr>
                             <td>{{ $l->codigo }}</td>
+
+                            <td>
+                                @if ($l->portada_url)
+                                <img src="{{ $l->portada_url }}" alt="Portada de {{ $l->titulo }}" class="portada-mini" loading="lazy">
+                                @else
+                                <div class="portada-mini portada-vacia"></div>
+                                @endif
+                            </td>
+
                             <td>{{ $l->titulo }}</td>
                             <td>{{ $l->autor }}</td>
                             <td>{{ $l->categoria->nombre ?? '—' }}</td>
@@ -63,10 +74,11 @@
                            </td>
                         </tr>
                     @empty
-                        <tr><td colspan="8">No se encontraron libros.</td></tr>
+                        <tr><td colspan="9">No se encontraron libros.</td></tr>
                     @endforelse
                 </tbody>
             </table>
+            {{ $libros->links() }}
         </div>
     </div>
 @endsection

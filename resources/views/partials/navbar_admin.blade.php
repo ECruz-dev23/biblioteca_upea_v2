@@ -1,5 +1,10 @@
 <nav class="navbar">
-    <div class="logo">Biblioteca <span>Ciencias del Desarrollo</span> - UPEA - Panel Admin</div>
+    
+   <div class="logo" style="display: flex; align-items: center; gap: 5px;">
+    <img src="{{ asset('images/logo.png') }}" alt="Escudo Ciencias del Desarrollo" 
+         style="height: 55px; width: auto; object-fit: contain;">
+    <div>Biblioteca <span>Ciencias del Desarrollo</span> UPEA - Panel Admin</div>
+</div>
     <div class="navbar-links">
         <a href="{{ route('admin.dashboard') }}">Inicio</a>
         <a href="{{ route('admin.libros.index') }}">Libros</a>

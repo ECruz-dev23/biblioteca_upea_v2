@@ -9,6 +9,17 @@ use Illuminate\Support\Facades\DB;
 
 class PrestamoController extends Controller
 {
+    public const ORDENES = [
+        'recientes'      => 'Más recientes (descendente)',
+        'antiguos'       => 'Más antiguos (ascendente)',
+        'libro_asc'      => 'Libro: A - Z',
+        'libro_desc'     => 'Libro: Z - A',
+        'prestatario_asc'  => 'Prestatario: A - Z',
+        'prestatario_desc' => 'Prestatario: Z - A',
+        'vence_asc'      => 'Fecha esperada (ascendente)',
+        'vence_desc'     => 'Fecha esperada (descendente)',
+    ];
+
     // 'admin' o 'ayudantes' según la ruta desde la que se llama
     private function panel(): string
     {
@@ -20,15 +31,51 @@ class PrestamoController extends Controller
         Prestamo::marcarAtrasados();
 
         $filtro = (string) $request->query('estado', 'todos');
+        $busqueda = trim((string) $request->query('q', ''));
+        $orden = (string) $request->query('orden', 'recientes');
+        if (!array_key_exists($orden, self::ORDENES)) {
+            $orden = 'recientes';
+        }
+
+        $prestatario = 'COALESCE(usuarios.nombre_completo, prestamos.nombre_prestatario)';
 
         $prestamos = Prestamo::with(['libro', 'usuario'])
-            ->when($filtro !== 'todos', fn ($q) => $q->where('estado', $filtro))
-            ->orderByDesc('id_prestamo')
-            ->get();
+            ->select('prestamos.*')
+            ->join('libros', 'libros.id_libro', '=', 'prestamos.id_libro')
+            ->leftJoin('usuarios', 'usuarios.id_usuario', '=', 'prestamos.id_usuario')
+            ->when($filtro !== 'todos', fn ($q) => $q->where('prestamos.estado', $filtro))
+            ->when($busqueda !== '', function ($q) use ($busqueda) {
+                $like = "%$busqueda%";
+                $q->where(function ($w) use ($like) {
+                    $w->where('libros.titulo', 'like', $like)
+                      ->orWhere('libros.codigo', 'like', $like)
+                      ->orWhere('usuarios.nombre_completo', 'like', $like)
+                      ->orWhere('usuarios.ci', 'like', $like)
+                      ->orWhere('prestamos.nombre_prestatario', 'like', $like)
+                      ->orWhere('prestamos.ci_prestatario', 'like', $like);
+                });
+            })
+            ->when(true, function ($q) use ($orden, $prestatario) {
+                return match ($orden) {
+                    'antiguos'         => $q->orderBy('prestamos.id_prestamo'),
+                    'libro_asc'        => $q->orderBy('libros.titulo'),
+                    'libro_desc'       => $q->orderByDesc('libros.titulo'),
+                    'prestatario_asc'  => $q->orderByRaw("$prestatario ASC"),
+                    'prestatario_desc' => $q->orderByRaw("$prestatario DESC"),
+                    'vence_asc'        => $q->orderBy('prestamos.fecha_devolucion_esperada'),
+                    'vence_desc'       => $q->orderByDesc('prestamos.fecha_devolucion_esperada'),
+                    default            => $q->orderByDesc('prestamos.id_prestamo'),
+                };
+            })
+            ->paginate(15)
+            ->withQueryString();
 
         return view('prestamos.index', [
             'prestamos' => $prestamos,
             'filtro'    => $filtro,
+            'busqueda'  => $busqueda,
+            'orden'     => $orden,
+            'ordenes'   => self::ORDENES,
             'panel'     => $this->panel(),
         ]);
     }
@@ -46,26 +93,36 @@ class PrestamoController extends Controller
         ]);
     }
 
+    // Préstamo presencial: la fecha es la de hoy y se devuelve el mismo día (hasta el cierre)
     public function store(Request $request)
     {
         if (!$request->filled('id_libro') || !$request->filled('nombre_prestatario') || !$request->filled('ci_prestatario')) {
             return back()->withInput()->with('error', 'Selecciona un libro y completa al menos el nombre y CI del prestatario.');
         }
 
-        $libro = Libro::find($request->input('id_libro'));
-        $fecha_prestamo = $request->input('fecha_prestamo');
-        $fecha_devolucion = $request->input('fecha_devolucion_esperada');
+        // Un solo libro reservado/prestado por persona (se compara por CI)
+        $ci = trim($request->input('ci_prestatario'));
+        $ocupado = Prestamo::whereIn('estado', Prestamo::ACTIVOS)
+            ->where(function ($q) use ($ci) {
+                $q->where('ci_prestatario', $ci)
+                  ->orWhereHas('usuario', fn ($u) => $u->where('ci', $ci));
+            })->exists();
 
-        if (!$libro || $libro->cantidad_disponible < 1) {
-            return back()->withInput()->with('error', 'No hay ejemplares disponibles de este libro.');
+        if ($ocupado) {
+            return back()->withInput()->with('error', 'Esta persona ya tiene un libro reservado o prestado. Podrá llevar otro cuando lo devuelva.');
         }
 
-        if (strtotime($fecha_devolucion) <= strtotime($fecha_prestamo)) {
-            return back()->withInput()->with('error', 'La fecha de devolución esperada debe ser posterior a la fecha de préstamo.');
-        }
+        $hoy = Prestamo::ahora()->toDateString();
 
         try {
-            DB::transaction(function () use ($request, $libro, $fecha_prestamo, $fecha_devolucion) {
+            $creado = DB::transaction(function () use ($request, $hoy) {
+                $libro = Libro::where('id_libro', $request->input('id_libro'))
+                    ->where('estado', 'activo')->lockForUpdate()->first();
+
+                if (!$libro || $libro->cantidad_disponible < 1) {
+                    return false;
+                }
+
                 Prestamo::create([
                     'id_libro'                  => $libro->id_libro,
                     'id_usuario'                => null,
@@ -75,19 +132,65 @@ class PrestamoController extends Controller
                     'ci_prestatario'            => trim($request->input('ci_prestatario')),
                     'carrera_prestatario'       => $request->input('carrera_prestatario'),
                     'telefono_prestatario'      => $request->input('telefono_prestatario'),
-                    'fecha_prestamo'            => $fecha_prestamo,
-                    'fecha_devolucion_esperada' => $fecha_devolucion,
+                    'fecha_prestamo'            => $hoy,
+                    'fecha_devolucion_esperada' => $hoy,
                     'observaciones'             => $request->input('observaciones'),
                     'estado'                    => 'prestado',
                 ]);
                 $libro->decrement('cantidad_disponible');
+
+                return true;
             });
         } catch (\Throwable $e) {
             return back()->withInput()->with('error', 'Ocurrió un error al registrar el préstamo.');
         }
 
+        if (!$creado) {
+            return back()->withInput()->with('error', 'No hay ejemplares disponibles de este libro.');
+        }
+
         return redirect()->route($this->panel() . '.prestamos.index')
             ->with('msg', 'Préstamo registrado correctamente');
+    }
+
+    // Reserva web -> Prestado: el personal entrega el libro al estudiante
+    public function prestar(Prestamo $prestamo)
+    {
+        $volver = redirect()->route($this->panel() . '.prestamos.index');
+
+        Prestamo::marcarAtrasados(); // cancela reservas vencidas
+        $prestamo->refresh();
+
+        if ($prestamo->estado !== 'reservado') {
+            return $volver->with('msg', 'Esta reserva ya no está pendiente (fue entregada, cancelada o venció).');
+        }
+
+        $hoy = Prestamo::ahora()->toDateString();
+
+        $prestamo->update([
+            'estado'                    => 'prestado',
+            'fecha_prestamo'            => $hoy,
+            'fecha_devolucion_esperada' => $hoy,
+        ]);
+
+        return $volver->with('msg', 'Libro entregado: la reserva pasó a Prestado. Debe devolverse hoy hasta las ' . Prestamo::HORA_CIERRE . '.');
+    }
+
+    // Cancela una reserva y libera el ejemplar
+    public function cancelar(Prestamo $prestamo)
+    {
+        $volver = redirect()->route($this->panel() . '.prestamos.index');
+
+        if ($prestamo->estado !== 'reservado') {
+            return $volver->with('msg', 'Solo se pueden cancelar reservas pendientes.');
+        }
+
+        DB::transaction(function () use ($prestamo) {
+            $prestamo->update(['estado' => 'cancelado']);
+            Libro::where('id_libro', $prestamo->id_libro)->increment('cantidad_disponible');
+        });
+
+        return $volver->with('msg', 'Reserva cancelada. El ejemplar volvió a estar disponible.');
     }
 
     // Marca un préstamo como devuelto y repone el ejemplar
@@ -95,15 +198,15 @@ class PrestamoController extends Controller
     {
         $volver = redirect()->route($this->panel() . '.prestamos.index');
 
-        if ($prestamo->estado === 'devuelto') {
-            return $volver->with('msg', 'Este préstamo ya fue devuelto');
+        if (!in_array($prestamo->estado, ['prestado', 'atrasado'])) {
+            return $volver->with('msg', 'Este registro no tiene un libro prestado para devolver.');
         }
 
         try {
             DB::transaction(function () use ($prestamo) {
                 $prestamo->update([
                     'estado'                => 'devuelto',
-                    'fecha_devolucion_real' => now()->toDateString(),
+                    'fecha_devolucion_real' => Prestamo::ahora()->toDateString(),
                 ]);
                 Libro::where('id_libro', $prestamo->id_libro)->increment('cantidad_disponible');
             });

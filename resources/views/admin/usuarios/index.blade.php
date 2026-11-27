@@ -28,6 +28,7 @@
                     <option value="becario" @selected($filtro_rol == 'becario')>Becari@s</option>
                     <option value="administrador" @selected($filtro_rol == 'administrador')>Administradores</option>
                 </select>
+                @include('partials.selector_orden', ['opciones' => \App\Models\Usuario::ORDENES, 'orden' => $orden])
                 <button type="submit" class="btn btn-primario">Buscar</button>
             </form>
 
@@ -74,6 +75,7 @@
                     @endforelse
                 </tbody>
             </table>
+            {{ $usuarios->links() }}
         </div>
     </div>
 @endsection

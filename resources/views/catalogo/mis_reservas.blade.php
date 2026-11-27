@@ -33,6 +33,7 @@
                         <th>F. Esperada</th>
                         <th>F. Devolución</th>
                         <th>Estado</th>
+                        <th>Ficha</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -44,9 +45,13 @@
                             <td>{{ $p->fecha_devolucion_esperada }}</td>
                             <td>{{ $p->fecha_devolucion_real ?? '—' }}</td>
                             <td><span class="badge badge-{{ $p->estado }}">{{ ucfirst($p->estado) }}</span></td>
+                            <td class="acciones">
+                                <a href="{{ route('ficha', $p->id_prestamo) }}" target="_blank" class="btn btn-secundario btn-pequeno">Ver ficha</a>
+                                <a href="{{ route('ficha.pdf', $p->id_prestamo) }}" target="_blank" class="btn btn-peligro btn-pequeno">PDF</a>
+                            </td>
                         </tr>
                     @empty
-                        <tr><td colspan="6">Aún no has reservado ningún libro. <a href="{{ route('catalogo') }}">Explora el catálogo</a>.</td></tr>
+                        <tr><td colspan="7">Aún no has reservado ningún libro. <a href="{{ route('catalogo') }}">Explora el catálogo</a>.</td></tr>
                     @endforelse
                 </tbody>
             </table>

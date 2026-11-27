@@ -4,66 +4,146 @@ namespace App\Support;
 
 use Illuminate\Http\Response;
 
-// Generador de PDF básico sin librerías externas (igual al del prototipo)
+// Generador de PDF básico sin librerías externas.
+// Tamaño CARTA (612 x 792 pt). El texto largo se divide en varias líneas y las tablas se ajustan
+// automáticamente al ancho de la hoja, por lo que nada se sale de la página.
 class SimplePDF
 {
-    private $lineasPorPagina = 50;
+    private const ANCHO  = 612;
+    private const ALTO   = 792;
+    private const MARGEN = 50;
+    private const CHARS_TABLA = 92; // Courier 9 pt = 5.4 pt por letra -> 92 letras = 497 pt (cabe en 512 pt)
+
     private $paginas = [];
     private $paginaActual = [];
-    private $contador = 0;
+    private $y = 0;
 
     private function escapar($texto)
     {
         $convertido = @iconv('UTF-8', 'CP1252//TRANSLIT//IGNORE', $texto);
         if ($convertido === false) $convertido = $texto;
-        $convertido = str_replace(['\\', '(', ')'], ['\\\\', '\\(', '\\)'], $convertido);
-        return $convertido;
+        return str_replace(['\\', '(', ')'], ['\\\\', '\\(', '\\)'], $convertido);
+    }
+
+    // Divide un texto en líneas de máximo $max letras sin cortar palabras (salvo palabras larguísimas)
+    private function envolver(string $texto, int $max): array
+    {
+        $texto = trim(preg_replace('/\s+/u', ' ', $texto));
+        if ($texto === '') return [''];
+
+        $lineas = [];
+        $actual = '';
+        foreach (explode(' ', $texto) as $palabra) {
+            while (mb_strlen($palabra) > $max) {
+                if ($actual !== '') { $lineas[] = $actual; $actual = ''; }
+                $lineas[] = mb_substr($palabra, 0, $max);
+                $palabra = mb_substr($palabra, $max);
+            }
+            if ($palabra === '') continue;
+            $prueba = $actual === '' ? $palabra : $actual . ' ' . $palabra;
+            if (mb_strlen($prueba) <= $max) {
+                $actual = $prueba;
+            } else {
+                $lineas[] = $actual;
+                $actual = $palabra;
+            }
+        }
+        if ($actual !== '') $lineas[] = $actual;
+        return $lineas;
     }
 
     private function agregarLinea($texto, $tamano = 11, $fuente = 'F2')
     {
-        $this->paginaActual[] = [$this->escapar($texto), $tamano, $fuente];
-        $this->contador++;
-        if ($this->contador >= $this->lineasPorPagina) {
+        $avance = $tamano + 3;
+        if (!empty($this->paginaActual) && ($this->y - $avance) < (self::MARGEN + 5)) {
             $this->nuevaPagina();
         }
+        $primera = empty($this->paginaActual);
+        $this->y = $primera ? (self::ALTO - self::MARGEN) : ($this->y - $avance);
+        $this->paginaActual[] = [$this->escapar($texto), $tamano, $fuente, $primera ? 0 : $avance];
     }
 
     private function nuevaPagina()
     {
         $this->paginas[] = $this->paginaActual;
         $this->paginaActual = [];
-        $this->contador = 0;
     }
 
     public function titulo($texto)
     {
-        $this->agregarLinea($texto, 17, 'F1');
-        $this->agregarLinea('', 8, 'F2');
+        foreach ($this->envolver((string) $texto, 48) as $l) {
+            $this->agregarLinea($l, 16, 'F1');
+        }
+        $this->agregarLinea('', 6, 'F2');
     }
 
     public function subtitulo($texto)
     {
-        $this->agregarLinea($texto, 10, 'F2');
+        foreach ($this->envolver((string) $texto, 92) as $l) {
+            $this->agregarLinea($l, 10, 'F2');
+        }
         $this->agregarLinea('', 6, 'F2');
+    }
+
+    // Reduce proporcionalmente las columnas si no caben en el ancho de la hoja
+    private function ajustar(array $anchos): array
+    {
+        $n = count($anchos);
+        $disponible = self::CHARS_TABLA - 2 * $n;
+        $suma = array_sum($anchos);
+        if ($suma <= $disponible) return $anchos;
+
+        $factor = $disponible / $suma;
+        return array_map(fn ($a) => max(4, (int) floor($a * $factor)), $anchos);
+    }
+
+    private function rellenar(string $texto, int $ancho): string
+    {
+        return $texto . str_repeat(' ', max(0, $ancho - mb_strlen($texto)));
+    }
+
+    private function emitirFila(array $columnas, array $anchos, string $fuente)
+    {
+        $celdas = [];
+        $alto = 1;
+        foreach ($columnas as $i => $col) {
+            $celdas[$i] = $this->envolver((string) $col, $anchos[$i]);
+            $alto = max($alto, count($celdas[$i]));
+        }
+        for ($k = 0; $k < $alto; $k++) {
+            $linea = '';
+            foreach ($celdas as $i => $lineas) {
+                $linea .= $this->rellenar($lineas[$k] ?? '', $anchos[$i] + 2);
+            }
+            $this->agregarLinea(rtrim($linea), 9, $fuente);
+        }
     }
 
     public function encabezadoTabla($columnas, $anchos)
     {
-        $linea = '';
-        foreach ($columnas as $i => $col) {
-            $linea .= str_pad(mb_substr($col, 0, $anchos[$i]), $anchos[$i] + 2);
-        }
-        $this->agregarLinea($linea, 10, 'F3');
+        $anchos = $this->ajustar($anchos);
+        $this->emitirFila($columnas, $anchos, 'F3');
+        $this->agregarLinea(str_repeat('-', min(array_sum($anchos) + 2 * count($anchos) - 2, self::CHARS_TABLA)), 9, 'F4');
     }
 
     public function filaTabla($columnas, $anchos)
     {
-        $linea = '';
-        foreach ($columnas as $i => $col) {
-            $linea .= str_pad(mb_substr((string) $col, 0, $anchos[$i]), $anchos[$i] + 2);
+        $this->emitirFila($columnas, $this->ajustar($anchos), 'F4');
+    }
+
+        // Recuadro informativo (borde en caracteres; ocupa exactamente el ancho útil de la hoja)
+    public function caja(string $titulo, array $parrafos, int $ancho = 88)
+    {
+        $borde = '+' . str_repeat('-', $ancho + 2) . '+';
+        $this->agregarLinea($borde, 9, 'F4');
+        $this->agregarLinea('| ' . $this->rellenar($titulo, $ancho) . ' |', 9, 'F3');
+        $this->agregarLinea($borde, 9, 'F4');
+        foreach ($parrafos as $parrafo) {
+            foreach ($this->envolver($parrafo, $ancho) as $linea) {
+                $this->agregarLinea('| ' . $this->rellenar($linea, $ancho) . ' |', 9, 'F4');
+            }
         }
-        $this->agregarLinea($linea, 10, 'F4');
+        $this->agregarLinea($borde, 9, 'F4');
     }
 
     public function espacio()
@@ -103,19 +183,20 @@ class SimplePDF
             $stream = "BT\n";
             $primera = true;
             foreach ($lineas as $l) {
-                list($texto, $tamano, $fuente) = $l;
+                list($texto, $tamano, $fuente, $avance) = $l;
                 $stream .= "/$fuente $tamano Tf\n";
                 if ($primera) {
-                    $stream .= "50 800 Td\n";
+                    $stream .= self::MARGEN . " " . (self::ALTO - self::MARGEN) . " Td\n";
                     $primera = false;
                 } else {
-                    $stream .= "0 -14 Td\n";
+                    $stream .= "0 -$avance Td\n";
                 }
                 $stream .= "($texto) Tj\n";
             }
             $stream .= "ET";
+            $stream .= "\nBT\n/F2 8 Tf\n270 30 Td\n(Pagina " . ($i + 1) . " de " . $numPaginas . ") Tj\nET";
 
-            $objetos[$paginaObjNums[$i]] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
+            $objetos[$paginaObjNums[$i]] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " . self::ANCHO . " " . self::ALTO . "] "
                 . "/Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R >> >> "
                 . "/Contents " . $contenidoObjNums[$i] . " 0 R >>";
 

@@ -181,6 +181,108 @@
         </div>
 
         <div class="tarjeta">
+            <div class="top-acciones">
+                <h2>Libros registrados por fecha (Día / Mes / Año)</h2>
+                <div class="no-imprimir" style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <a href="{{ route('admin.reportes.pdf', ['tipo' => 'libros_registrados', 'periodo' => 'dia']) }}" class="btn btn-peligro btn-pequeno">PDF por Día</a>
+                    <a href="{{ route('admin.reportes.pdf', ['tipo' => 'libros_registrados', 'periodo' => 'mes']) }}" class="btn btn-peligro btn-pequeno">PDF por Mes</a>
+                    <a href="{{ route('admin.reportes.pdf', ['tipo' => 'libros_registrados', 'periodo' => 'anio']) }}" class="btn btn-peligro btn-pequeno">PDF por Año</a>
+                </div>
+            </div>
+
+            <div class="grid-reportes">
+                <div>
+                    <h3>Por Día</h3>
+                    <table>
+                        <thead><tr><th>Fecha</th><th>Libros</th></tr></thead>
+                        <tbody>
+                            @forelse ($lib_por_dia as $f)
+                                <tr>
+                                    <td>{{ $f->fecha_grupo }}</td>
+                                    <td>{{ $f->total }}</td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="2">Sin registros aún.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+                <div>
+                    <h3>Por Mes</h3>
+                    <table>
+                        <thead><tr><th>Mes</th><th>Libros</th></tr></thead>
+                        <tbody>
+                            @forelse ($lib_por_mes as $f)
+                                <tr>
+                                    <td>{{ $f->fecha_grupo }}</td>
+                                    <td>{{ $f->total }}</td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="2">Sin registros aún.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+                <div>
+                    <h3>Por Año</h3>
+                    <table>
+                        <thead><tr><th>Año</th><th>Libros</th></tr></thead>
+                        <tbody>
+                            @forelse ($lib_por_anio as $f)
+                                <tr>
+                                    <td>{{ $f->fecha_grupo }}</td>
+                                    <td>{{ $f->total }}</td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="2">Sin registros aún.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="tarjeta">
+            <div class="top-acciones">
+                <h2>Inventario de libros</h2>
+                <a href="{{ route('admin.reportes.pdf', 'inventario_libros') }}" class="btn btn-peligro btn-pequeno no-imprimir">Descargar PDF</a>
+            </div>
+            <p class="subtitulo">Lista de todos los libros ({{ $total_libros }} títulos) con su código, título y ejemplares disponibles de cada uno (por ejemplo: 1 de 1 ejemplares).</p>
+        </div>
+
+        <div class="tarjeta">
+            <div class="top-acciones">
+                <h2>Seguimiento: libros en uso ({{ $en_uso->count() }})</h2>
+                <a href="{{ route('admin.reportes.pdf', 'libros_en_uso') }}" class="btn btn-peligro btn-pequeno no-imprimir">Descargar PDF</a>
+            </div>
+            <p class="subtitulo">Quién tiene cada libro reservado o prestado en este momento.</p>
+            <table>
+                <thead><tr><th>Usuario</th><th>CI</th><th>Libro</th><th>Estado</th><th>Fecha</th></tr></thead>
+                <tbody>
+                    @forelse ($en_uso as $f)
+                        <tr>
+                            <td>{{ $f->prestatario_nombre }}</td>
+                            <td>{{ $f->prestatario_ci ?? 's/d' }}</td>
+                            <td>{{ $f->libro->titulo }}</td>
+                            <td><span class="badge badge-{{ $f->estado }}">{{ ucfirst($f->estado) }}</span></td>
+                            <td>{{ $f->fecha_prestamo }}</td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="5">No hay libros reservados ni prestados en este momento.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+
+        <div class="tarjeta">
+            <div class="top-acciones">
+                <h2>Seguimiento de préstamos por ficha</h2>
+                <a href="{{ route('admin.reportes.pdf', 'seguimiento_fichas') }}" class="btn btn-peligro btn-pequeno no-imprimir">Descargar PDF</a>
+            </div>
+            <p class="subtitulo">Todas las fichas ordenadas por número, con usuario, título del libro, estado y fecha.</p>
+        </div>
+
+        <div class="tarjeta">
             <h2>Libros por categoría</h2>
             <table>
                 <thead><tr><th>Categoría</th><th>Cantidad de títulos</th></tr></thead>

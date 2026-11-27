@@ -14,6 +14,10 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', [CatalogoController::class, 'index'])->name('catalogo');
 Route::get('catalogo/detalle/{id}', [CatalogoController::class, 'detalle'])->name('catalogo.detalle');
 
+Route::get('ficha/{prestamo}', [\App\Http\Controllers\FichaController::class, 'show'])->name('ficha');
+
+Route::get('ficha/{prestamo}/pdf', [\App\Http\Controllers\FichaController::class, 'pdf'])->name('ficha.pdf');
+
 Route::resource('reservas', ReservaController::class)->only(['index', 'store']);
 Route::resource('opiniones', OpinionController::class)->only(['create', 'store']);
 
@@ -39,6 +43,10 @@ Route::prefix('admin')->name('admin.')->middleware('rol:administrador')->group(f
 
     Route::get('opiniones/pdf', [Admin\OpinionController::class, 'pdf'])->name('opiniones.pdf');
     Route::resource('opiniones', Admin\OpinionController::class)->only(['index', 'store']);
+
+        Route::patch('prestamos/{prestamo}/devolver', [PrestamoController::class, 'devolver'])->name('prestamos.devolver');
+    Route::patch('prestamos/{prestamo}/prestar', [PrestamoController::class, 'prestar'])->name('prestamos.prestar');
+    Route::patch('prestamos/{prestamo}/cancelar', [PrestamoController::class, 'cancelar'])->name('prestamos.cancelar');
 });
 
 /* ================= PANEL AYUDANTES (pasantes / becari@s) ================= */
@@ -52,5 +60,13 @@ Route::prefix('admin')->name('admin.')->middleware('rol:administrador')->group(f
     Route::resource('prestamos', PrestamoController::class)->only(['index', 'create', 'store']);
     Route::patch('prestamos/{prestamo}/devolver', [PrestamoController::class, 'devolver'])->name('prestamos.devolver');
 
+    Route::patch('prestamos/{prestamo}/devolver', [PrestamoController::class, 'devolver'])->name('prestamos.devolver');
+    Route::patch('prestamos/{prestamo}/prestar', [PrestamoController::class, 'prestar'])->name('prestamos.prestar');
+    Route::patch('prestamos/{prestamo}/cancelar', [PrestamoController::class, 'cancelar'])->name('prestamos.cancelar');
+
+    Route::resource('libros', Ayudante\LibroController::class)->only(['index', 'create', 'store', 'edit', 'update']);
+
     Route::resource('opiniones', Ayudante\OpinionController::class)->only(['create', 'store']);
+
+    
 });

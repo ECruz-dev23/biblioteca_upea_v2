@@ -130,11 +130,13 @@ function verDetalle(idLibro) {
             if (l.cantidad_disponible <= 0) {
                 botonReservar = '<button class="btn btn-secundario" disabled style="width:100%;">Sin ejemplares disponibles</button>';
             } else if (!sesionActiva) {
-                botonReservar = '<button class="btn btn-primario" style="width:100%;" onclick="loginRequeridoParaReservar()">Solicitar préstamo (inicia sesión primero)</button>';
+                botonReservar = '<button class="btn btn-primario" style="width:100%;" onclick="loginRequeridoParaReservar()">Reservar (inicia sesión primero)</button>';
             } else if (rolActivo !== 'estudiante') {
                 botonReservar = '<button class="btn btn-secundario" disabled style="width:100%;">Solo estudiantes pueden reservar</button>';
+            } else if (data.tiene_activo) {
+                botonReservar = '<button class="btn btn-secundario" disabled style="width:100%;">Ya tienes un libro reservado o prestado</button><p class="subtitulo" style="margin-top:8px;">Podrás reservar otro cuando devuelvas el que tienes.</p>';
             } else {
-                botonReservar = '<button class="btn btn-exito" style="width:100%;" onclick="abrirFormularioReserva(' + l.id_libro + ', ' + esc(JSON.stringify(l.titulo)) + ')">Solicitar préstamo</button>';
+                botonReservar = '<button class="btn btn-exito" style="width:100%;" onclick="abrirFormularioReserva(' + l.id_libro + ', ' + esc(JSON.stringify(l.titulo)) + ')">Reservar</button>';
             }
 
             contenedor.innerHTML = `
@@ -163,9 +165,12 @@ function loginRequeridoParaReservar() {
     abrirModal('modal-login');
 }
 
+let forzarHorario = false; // se activa tras la 1.ª alerta de horario; el 2.º clic envía forzar_horario=1
+
 // ---------- Formulario de reserva (la fecha se genera automáticamente en el servidor) ----------
 function abrirFormularioReserva(idLibro, titulo) {
     cerrarModal('modal-detalle');
+    forzarHorario = false;
     document.getElementById('reserva-id-libro').value = idLibro;
     document.getElementById('reserva-titulo-libro').innerText = titulo;
     document.getElementById('mensaje-reserva').innerHTML = '';
@@ -192,20 +197,22 @@ function enviarReserva(e) {
     enviarPost(CFG.urlReservar, datos)
         .then(data => {
             boton.disabled = false;
-            boton.textContent = 'Confirmar préstamo';
+            boton.textContent = 'Confirmar reserva';
             if (data.exito) {
-                document.getElementById('conf-libro').innerText = data.titulo;
-                document.getElementById('conf-prestamo').innerText = data.fecha_prestamo;
-                document.getElementById('conf-devolucion').innerText = data.fecha_devolucion;
+                forzarHorario = false;
+                document.getElementById('ficha-frame').src = data.url_ficha + '?embed=1';
+                document.getElementById('btn-ficha-imprimir').href = data.url_ficha + '?imprimir=1';
+                document.getElementById('btn-ficha-pdf').href = data.pdf_url;
                 document.getElementById('reserva-formulario').classList.add('oculto');
                 document.getElementById('reserva-confirmacion').classList.remove('oculto');
             } else {
+                forzarHorario = data.fuera_horario === true;
                 msj.innerHTML = '<div class="alerta alerta-error">' + esc(data.mensaje) + '</div>';
             }
         })
         .catch(() => {
             boton.disabled = false;
-            boton.textContent = 'Confirmar préstamo';
+            boton.textContent = 'Confirmar reserva';
             msj.innerHTML = '<div class="alerta alerta-error">Error de conexión.</div>';
         });
 

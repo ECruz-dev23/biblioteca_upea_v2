@@ -26,6 +26,7 @@
                     <option value="estudiante" @selected($filtro_rol == 'estudiante')>Estudiantes</option>
                     <option value="docente" @selected($filtro_rol == 'docente')>Docentes</option>
                 </select>
+                @include('partials.selector_orden', ['opciones' => \App\Models\Usuario::ORDENES, 'orden' => $orden])
                 <button type="submit" class="btn btn-primario">Buscar</button>
             </form>
 
@@ -65,6 +66,7 @@
                     @endforelse
                 </tbody>
             </table>
+            {{ $usuarios->links() }}
         </div>
     </div>
 @endsection

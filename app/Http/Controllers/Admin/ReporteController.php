@@ -36,13 +36,23 @@ class ReporteController extends Controller
             ->withCount('prestamos as total_prestamos')
             ->has('prestamos')->orderByDesc('total_prestamos')->take(10)->get();
 
+        $en_uso = Prestamo::with(['libro', 'usuario'])
+            ->whereIn('estado', Prestamo::ACTIVOS)
+            ->orderBy('fecha_prestamo')->orderBy('id_prestamo')->get();
+
+        $total_libros = Libro::count();
+
         $reg_por_dia  = $this->registrosPor('dia', 10);
         $reg_por_mes  = $this->registrosPor('mes', 12);
         $reg_por_anio = $this->registrosPor('anio', 10);
 
+        $lib_por_dia  = $this->librosPor('dia', 10);
+        $lib_por_mes  = $this->librosPor('mes', 12);
+        $lib_por_anio = $this->librosPor('anio', 10);
+
         return view('admin.reportes.index', compact(
             'mas_prestados', 'mas_buscados', 'atrasados', 'bajo_stock', 'por_categoria', 'usuarios_activos',
-            'reg_por_dia', 'reg_por_mes', 'reg_por_anio'
+            'reg_por_dia', 'reg_por_mes', 'reg_por_anio', 'lib_por_dia', 'lib_por_mes', 'lib_por_anio', 'en_uso', 'total_libros'
         ));
     }
 
@@ -103,6 +113,85 @@ class ReporteController extends Controller
                 }
                 return $pdf->descargar("reporte_usuarios_registrados_" . $periodo . ".pdf");
 
+            case 'libros_registrados':
+                $periodo = in_array($request->query('periodo'), ['dia', 'mes', 'anio']) ? $request->query('periodo') : 'dia';
+                $titulos = ['dia' => 'Por Dia', 'mes' => 'Por Mes', 'anio' => 'Por Anio'];
+                $etiquetas = ['dia' => 'Fecha (AAAA-MM-DD)', 'mes' => 'Mes (AAAA-MM)', 'anio' => 'Anio (AAAA)'];
+                $filas = $this->librosPor($periodo);
+                $pdf->titulo("Biblioteca Ciencias del Desarrollo - UPEA");
+                $pdf->subtitulo("Reporte de Libros Registrados (" . $titulos[$periodo] . ") - Generado: " . $generado);
+                $pdf->espacio();
+                $anchos = [40, 20];
+                $pdf->encabezadoTabla([$etiquetas[$periodo], "Libros"], $anchos);
+                if ($filas->count() > 0) {
+                    foreach ($filas as $f) {
+                        $pdf->filaTabla([$f->fecha_grupo, $f->total], $anchos);
+                    }
+                } else {
+                    $pdf->filaTabla(["Sin registros en este periodo.", "0"], $anchos);
+                }
+                return $pdf->descargar("reporte_libros_registrados_" . $periodo . ".pdf");
+
+            case 'inventario_libros':
+                $filas = Libro::orderBy('titulo')->get();
+                $pdf->titulo("Biblioteca Ciencias del Desarrollo - UPEA");
+                $pdf->subtitulo("Inventario General de Libros - Total de titulos: " . $filas->count() . " - Generado: " . $generado);
+                $pdf->espacio();
+                $anchos = [14, 52, 20];
+                $pdf->encabezadoTabla(["Codigo", "Titulo", "Ejemplares"], $anchos);
+                if ($filas->count() > 0) {
+                    foreach ($filas as $f) {
+                        $pdf->filaTabla([$f->codigo, $f->titulo, $f->cantidad_disponible . " de " . $f->cantidad_total . " ejemplares"], $anchos);
+                    }
+                } else {
+                    $pdf->filaTabla(["", "No hay libros registrados.", ""], $anchos);
+                }
+                return $pdf->descargar("inventario_libros.pdf");
+
+            case 'libros_en_uso':
+                Prestamo::marcarAtrasados();
+                $filas = Prestamo::with(['libro', 'usuario'])
+                    ->whereIn('estado', Prestamo::ACTIVOS)
+                    ->orderBy('fecha_prestamo')->orderBy('id_prestamo')->get();
+                $pdf->titulo("Biblioteca Ciencias del Desarrollo - UPEA");
+                $pdf->subtitulo("Seguimiento general de libros reservados y prestados (" . $filas->count() . ") - Generado: " . $generado);
+                $pdf->espacio();
+                $anchos = [22, 9, 30, 9, 10];
+                $pdf->encabezadoTabla(["Usuario", "CI", "Libro", "Estado", "Fecha"], $anchos);
+                if ($filas->count() > 0) {
+                    foreach ($filas as $f) {
+                        $pdf->filaTabla([$f->prestatario_nombre, $f->prestatario_ci ?? 's/d', $f->libro->titulo, ucfirst($f->estado), $f->fecha_prestamo], $anchos);
+                    }
+                } else {
+                    $pdf->filaTabla(["No hay libros en uso.", "", "", "", ""], $anchos);
+                }
+                return $pdf->descargar("seguimiento_libros_en_uso.pdf");
+
+            case 'seguimiento_fichas':
+                $filas = Prestamo::with(['libro', 'usuario'])->orderBy('id_prestamo')->get();
+                $pdf->titulo("Biblioteca Ciencias del Desarrollo - UPEA");
+                $pdf->subtitulo("Universidad Publica de El Alto - Biblioteca \"QHANA WILLJTA\"");
+                $pdf->subtitulo("Seguimiento de Prestamos por Ficha - Emitido: " . $generado);
+                $pdf->espacio();
+                $anchos = [8, 22, 30, 9, 10];
+                $pdf->encabezadoTabla(["N. Ficha", "Usuario", "Titulo del Libro", "Estado", "Fecha"], $anchos);
+                if ($filas->count() > 0) {
+                    foreach ($filas as $f) {
+                        $pdf->filaTabla([
+                            str_pad($f->id_prestamo, 6, '0', STR_PAD_LEFT),
+                            $f->prestatario_nombre,
+                            $f->libro->titulo,
+                            ucfirst($f->estado),
+                            $f->fecha_prestamo,
+                        ], $anchos);
+                    }
+                } else {
+                    $pdf->filaTabla(["", "No hay fichas registradas.", "", "", ""], $anchos);
+                }
+                $pdf->espacio();
+                $pdf->subtitulo("Total de registros: " . $filas->count());
+                return $pdf->descargar("seguimiento_prestamos_por_ficha.pdf");
+
             case 'usuarios_activos':
                 $filas = Usuario::where('rol', 'estudiante')->withCount('prestamos as total_prestamos')
                     ->has('prestamos')->orderByDesc('total_prestamos')->take(30)->get();
@@ -130,6 +219,23 @@ class ReporteController extends Controller
         $formato = ['dia' => '%Y-%m-%d', 'mes' => '%Y-%m', 'anio' => '%Y'][$periodo] ?? '%Y-%m-%d';
 
         $consulta = Usuario::where('rol', 'estudiante')
+            ->select(DB::raw("DATE_FORMAT(fecha_registro, '$formato') AS fecha_grupo"), DB::raw('COUNT(*) AS total'))
+            ->groupBy('fecha_grupo')
+            ->orderByDesc('fecha_grupo');
+
+        if ($limite) {
+            $consulta->limit($limite);
+        }
+
+        return $consulta->get();
+    }
+
+    // Libros registrados agrupados por día, mes o año
+    private function librosPor(string $periodo, ?int $limite = null)
+    {
+        $formato = ['dia' => '%Y-%m-%d', 'mes' => '%Y-%m', 'anio' => '%Y'][$periodo] ?? '%Y-%m-%d';
+
+        $consulta = Libro::query()
             ->select(DB::raw("DATE_FORMAT(fecha_registro, '$formato') AS fecha_grupo"), DB::raw('COUNT(*) AS total'))
             ->groupBy('fecha_grupo')
             ->orderByDesc('fecha_grupo');

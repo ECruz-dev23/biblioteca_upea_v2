@@ -35,6 +35,7 @@ class UsuarioController extends Controller
     {
         $busqueda = trim((string) $request->query('q', ''));
         $filtro_rol = (string) $request->query('rol', 'todos');
+        $orden = (string) $request->query('orden', 'recientes');
 
         $usuarios = Usuario::query()
             ->when($busqueda !== '', function ($q) use ($busqueda) {
@@ -48,10 +49,11 @@ class UsuarioController extends Controller
                 });
             })
             ->when($filtro_rol !== 'todos', fn ($q) => $q->where('rol', $filtro_rol))
-            ->orderByDesc('fecha_registro')
-            ->get();
+            ->ordenar($orden)
+            ->paginate(15)
+            ->withQueryString();
 
-        return view('admin.usuarios.index', compact('usuarios', 'busqueda', 'filtro_rol'));
+        return view('admin.usuarios.index', compact('usuarios', 'busqueda', 'filtro_rol', 'orden'));
     }
 
     public function create()

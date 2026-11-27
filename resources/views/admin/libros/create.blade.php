@@ -3,7 +3,7 @@
 @section('titulo', 'Agregar Libro - Biblioteca Ciencias del Desarrollo - UPEA')
 
 @section('navbar')
-    @include('partials.navbar_admin')
+    @include('partials.navbar_' . ($panel ?? 'admin'))
 @endsection
 
 @section('contenido')

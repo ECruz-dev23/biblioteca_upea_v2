@@ -8,14 +8,21 @@
 
 @section('contenido')
     <div class="contenedor">
-        <h1>Catálogo de Libros</h1>
-        <p class="subtitulo">Vista de solo lectura. Para agregar, editar o eliminar libros contacta al administrador.</p>
+        <div class="top-acciones">
+            <h1>GESTION DE LIBROS</h1>
+            <a href="{{ route('ayudantes.libros.create') }}" class="btn btn-primario">+ Agregar Libro</a>
+        </div>
+
+        @if (session('msg'))
+            <div class="alerta alerta-exito">{{ session('msg') }}</div>
+        @endif
 
         <div class="tarjeta">
             <form method="GET" action="{{ route('ayudantes.libros.index') }}" class="buscador">
-                <input type="text" name="q" placeholder="Buscar por título, autor o código..." value="{{ $busqueda }}">
+                <input type="text" name="q" placeholder="Buscar por título, autor, ISBN o código..." value="{{ $busqueda }}">
+                @include('partials.selector_orden', ['opciones' => \App\Models\Libro::ORDENES, 'orden' => $orden])
                 <button type="submit" class="btn btn-primario">Buscar</button>
-                @if ($busqueda !== '')
+                @if ($busqueda !== '' || $orden !== 'titulo_asc')
                     <a href="{{ route('ayudantes.libros.index') }}" class="btn btn-secundario">Limpiar</a>
                 @endif
             </form>
@@ -23,7 +30,14 @@
             <table>
                 <thead>
                     <tr>
-                        <th>Código</th><th>Título</th><th>Autor</th><th>Categoría</th><th>Disponibles</th><th>Estado</th>
+                        <th>Código</th>
+                        <th>Título</th>
+                        <th>Autor</th>
+                        <th>Categoría</th>
+                        <th>Disponibles</th>
+                        <th>Vistas</th>
+                        <th>Estado</th>
+                        <th>Acciones</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -34,17 +48,22 @@
                             <td>{{ $l->autor }}</td>
                             <td>{{ $l->categoria->nombre ?? '—' }}</td>
                             <td>{{ $l->cantidad_disponible }} / {{ $l->cantidad_total }}</td>
+                            <td>{{ $l->contador_vistas }}</td>
                             <td>
                                 <span class="badge {{ $l->estado == 'activo' ? 'badge-activo' : 'badge-inactivo' }}">
                                     {{ ucfirst($l->estado) }}
                                </span>
                            </td>
+                            <td class="acciones">
+                                <a href="{{ route('ayudantes.libros.edit', $l) }}" class="btn btn-primario btn-pequeno">Editar</a>
+                           </td>
                         </tr>
                     @empty
-                        <tr><td colspan="6">No se encontraron libros.</td></tr>
+                        <tr><td colspan="8">No se encontraron libros.</td></tr>
                     @endforelse
                 </tbody>
             </table>
+            {{ $libros->links() }}
         </div>
     </div>
 @endsection

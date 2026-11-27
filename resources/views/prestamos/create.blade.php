@@ -48,15 +48,9 @@
                     </div>
                 </div>
 
-                <div class="form-grid">
-                    <div>
-                        <label>Fecha de préstamo *</label>
-                        <input type="date" name="fecha_prestamo" required value="{{ old('fecha_prestamo', date('Y-m-d')) }}">
-                    </div>
-                    <div>
-                        <label>Fecha de devolución esperada *</label>
-                        <input type="date" name="fecha_devolucion_esperada" required value="{{ old('fecha_devolucion_esperada', date('Y-m-d', strtotime('+7 days'))) }}">
-                    </div>
+                <div class="reserva-info">
+                    <div><span>Fecha de préstamo</span><strong>Hoy (automática)</strong></div>
+                    <div><span>Devolución</span><strong>Hoy, hasta las {{ \App\Models\Prestamo::HORA_CIERRE }}</strong></div>
                 </div>
 
                 <label>Observaciones</label>

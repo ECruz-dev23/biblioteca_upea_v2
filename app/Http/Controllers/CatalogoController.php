@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\BusquedaLog;
 use App\Models\Categoria;
 use App\Models\Libro;
+use App\Models\Prestamo;
 use Illuminate\Http\Request;
 
 class CatalogoController extends Controller
@@ -18,39 +19,43 @@ class CatalogoController extends Controller
         $vista = (string) $request->query('vista', 'todos');
         $titulo_seccion = 'Catálogo General';
 
+        $orden = (string) $request->query('orden', $vista === 'mas_buscados' ? 'mas_buscados' : 'titulo_asc');
+        if (!array_key_exists($orden, Libro::ORDENES)) {
+            $orden = 'titulo_asc';
+        }
+
         $query = Libro::with('categoria')->where('estado', 'activo');
 
-        if ($busqueda !== '') {
-            BusquedaLog::create(['termino' => $busqueda]);
+        if ($busqueda === '') {
+            session()->forget('ultima_busqueda');
+        }
 
-            $like = "%$busqueda%";
-            $query->where(function ($q) use ($like) {
-                $q->where('titulo', 'like', $like)
-                  ->orWhere('autor', 'like', $like)
-                  ->orWhere('codigo', 'like', $like)
-                  ->orWhere('editorial', 'like', $like);
-            })->orderBy('titulo');
+        if ($busqueda !== '') {
+            // Se registra la búsqueda una sola vez (no al cambiar de página u orden)
+            if (session('ultima_busqueda') !== $busqueda) {
+                BusquedaLog::create(['termino' => $busqueda]);
+                session(['ultima_busqueda' => $busqueda]);
+            }
+
+            $query->buscar($busqueda);
             $titulo_seccion = 'Resultados para: "' . $busqueda . '"';
 
         } elseif ($vista === 'mas_buscados') {
-            $query->where('contador_vistas', '>', 0)->orderByDesc('contador_vistas')->limit(12);
+            $query->where('contador_vistas', '>', 0);
             $titulo_seccion = 'Libros Más Buscados';
 
         } elseif ($categoria_id !== '') {
-            $query->where('id_categoria', $categoria_id)->orderBy('titulo');
+            $query->where('id_categoria', $categoria_id);
             $cat = $categorias_lista->firstWhere('id_categoria', (int) $categoria_id);
             if ($cat) {
                 $titulo_seccion = 'Categoría: ' . $cat->nombre;
             }
-
-        } else {
-            $query->orderBy('titulo');
         }
 
-        $libros = $query->get();
+        $libros = $query->ordenar($orden)->paginate(12)->withQueryString();
 
         return view('catalogo.index', compact(
-            'libros', 'categorias_lista', 'busqueda', 'categoria_id', 'vista', 'titulo_seccion'
+            'libros', 'categorias_lista', 'busqueda', 'categoria_id', 'vista', 'titulo_seccion', 'orden'
         ));
     }
 
@@ -79,6 +84,7 @@ class CatalogoController extends Controller
             'libro'         => $datos,
             'sesion_activa' => (bool) $usuario,
             'es_estudiante' => $usuario ? $usuario->esEstudiante() : false,
+            'tiene_activo'  => ($usuario && $usuario->esEstudiante()) ? Prestamo::usuarioTieneActivo($usuario->id_usuario) : false,
         ]);
     }
 }
