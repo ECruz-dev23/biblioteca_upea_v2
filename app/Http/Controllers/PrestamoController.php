@@ -10,14 +10,14 @@ use Illuminate\Support\Facades\DB;
 class PrestamoController extends Controller
 {
     public const ORDENES = [
-        'recientes'      => 'Más recientes (descendente)',
-        'antiguos'       => 'Más antiguos (ascendente)',
-        'libro_asc'      => 'Libro: A - Z',
-        'libro_desc'     => 'Libro: Z - A',
+        'recientes'        => 'Más recientes (descendente)',
+        'antiguos'         => 'Más antiguos (ascendente)',
+        'libro_asc'        => 'Libro: A - Z',
+        'libro_desc'       => 'Libro: Z - A',
         'prestatario_asc'  => 'Prestatario: A - Z',
         'prestatario_desc' => 'Prestatario: Z - A',
-        'vence_asc'      => 'Fecha esperada (ascendente)',
-        'vence_desc'     => 'Fecha esperada (descendente)',
+        'vence_asc'        => 'Fecha esperada (ascendente)',
+        'vence_desc'       => 'Fecha esperada (descendente)',
     ];
 
     // 'admin' o 'ayudantes' según la ruta desde la que se llama
@@ -100,27 +100,41 @@ class PrestamoController extends Controller
             return back()->withInput()->with('error', 'Selecciona un libro y completa al menos el nombre y CI del prestatario.');
         }
 
-        // Un solo libro reservado/prestado por persona (se compara por CI)
+        // Validación de longitudes máximas contra columnas VARCHAR (Punto #12)
+        $request->validate([
+            'id_libro'             => 'required|integer',
+            'nombre_prestatario'   => 'required|string|max:150',
+            'ci_prestatario'       => 'required|string|max:20',
+            'carrera_prestatario'  => 'nullable|string|max:100',
+            'telefono_prestatario' => 'nullable|string|max:20',
+            'observaciones'        => 'nullable|string|max:255',
+        ]);
+
         $ci = trim($request->input('ci_prestatario'));
-        $ocupado = Prestamo::whereIn('estado', Prestamo::ACTIVOS)
-            ->where(function ($q) use ($ci) {
-                $q->where('ci_prestatario', $ci)
-                  ->orWhereHas('usuario', fn ($u) => $u->where('ci', $ci));
-            })->exists();
-
-        if ($ocupado) {
-            return back()->withInput()->with('error', 'Esta persona ya tiene un libro reservado o prestado. Podrá llevar otro cuando lo devuelva.');
-        }
-
         $hoy = Prestamo::ahora()->toDateString();
 
         try {
-            $creado = DB::transaction(function () use ($request, $hoy) {
+            $resultado = DB::transaction(function () use ($request, $ci, $hoy) {
+                // Verificar dentro de la transacción para evitar doble préstamo simultáneo al mismo CI (Punto #7)
+                $ocupado = Prestamo::whereIn('estado', Prestamo::ACTIVOS)
+                    ->where(function ($q) use ($ci) {
+                        $q->where('ci_prestatario', $ci)
+                          ->orWhereHas('usuario', fn ($u) => $u->where('ci', $ci));
+                    })
+                    ->lockForUpdate()
+                    ->exists();
+
+                if ($ocupado) {
+                    return 'ocupado';
+                }
+
                 $libro = Libro::where('id_libro', $request->input('id_libro'))
-                    ->where('estado', 'activo')->lockForUpdate()->first();
+                    ->where('estado', 'activo')
+                    ->lockForUpdate()
+                    ->first();
 
                 if (!$libro || $libro->cantidad_disponible < 1) {
-                    return false;
+                    return 'sin_stock';
                 }
 
                 Prestamo::create([
@@ -129,7 +143,7 @@ class PrestamoController extends Controller
                     'id_registrado_por'         => auth()->id(),
                     'origen'                    => 'presencial',
                     'nombre_prestatario'        => trim($request->input('nombre_prestatario')),
-                    'ci_prestatario'            => trim($request->input('ci_prestatario')),
+                    'ci_prestatario'            => $ci,
                     'carrera_prestatario'       => $request->input('carrera_prestatario'),
                     'telefono_prestatario'      => $request->input('telefono_prestatario'),
                     'fecha_prestamo'            => $hoy,
@@ -139,13 +153,18 @@ class PrestamoController extends Controller
                 ]);
                 $libro->decrement('cantidad_disponible');
 
-                return true;
+                return 'ok';
             });
         } catch (\Throwable $e) {
+            report($e); // Registra el error real en storage/logs/laravel.log (Punto #8)
             return back()->withInput()->with('error', 'Ocurrió un error al registrar el préstamo.');
         }
 
-        if (!$creado) {
+        if ($resultado === 'ocupado') {
+            return back()->withInput()->with('error', 'Esta persona ya tiene un libro reservado o prestado. Podrá llevar otro cuando lo devuelva.');
+        }
+
+        if ($resultado === 'sin_stock') {
             return back()->withInput()->with('error', 'No hay ejemplares disponibles de este libro.');
         }
 
@@ -211,6 +230,7 @@ class PrestamoController extends Controller
                 Libro::where('id_libro', $prestamo->id_libro)->increment('cantidad_disponible');
             });
         } catch (\Throwable $e) {
+            report($e); // Registra el error real en storage/logs/laravel.log (Punto #8)
             return $volver->with('msg', 'Error al registrar la devolución');
         }
 

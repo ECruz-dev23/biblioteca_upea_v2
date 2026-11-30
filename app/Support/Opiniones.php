@@ -14,13 +14,17 @@ class Opiniones
         $ruta = self::ruta();
         $carpeta = dirname($ruta);
         if (!is_dir($carpeta)) {
-            mkdir($carpeta, 0777, true);
+            mkdir($carpeta, 0755, true);
         }
 
         $fecha = now()->format('d/m/Y H:i');
         $mensajeLimpio = str_replace(["\r\n", "\r", "\n", "|"], [' ', ' ', ' ', ' '], trim($mensaje));
         $nombre = trim((string) $nombre);
         $nombreLimpio = str_replace("|", " ", $nombre !== '' ? $nombre : 'Anónimo');
+
+        // Evita inyección de fórmulas si alguien exporta o abre las opiniones en Excel/CSV
+        $mensajeLimpio = ltrim($mensajeLimpio, "=-+@\t\r");
+        $nombreLimpio = ltrim($nombreLimpio, "=-+@\t\r");
 
         $linea = $fecha . "|" . $origen . "|" . $nombreLimpio . "|" . $mensajeLimpio . PHP_EOL;
 

@@ -23,17 +23,14 @@ class LoginController extends Controller
 
         $usuario = Usuario::where('usuario', $usuario_login)->first();
 
-        if (!$usuario) {
-            return back()->with('error', 'No existe un usuario con ese nombre de usuario.');
+        if (!$usuario || !Hash::check($contrasena, $usuario->contrasena)) {
+            return back()->with('error', 'Credenciales inválidas.');
         }
         if ($usuario->estado !== 'activo') {
-            return back()->with('error', 'Este usuario se encuentra inactivo.');
+            return back()->with('error', 'Credenciales inválidas.');
         }
         if (!$usuario->esStaff()) {
             return back()->with('error', 'Esta cuenta es de estudiante. Usa el botón de iniciar sesión del catálogo público.');
-        }
-        if (!Hash::check($contrasena, $usuario->contrasena)) {
-            return back()->with('error', 'Contraseña incorrecta.');
         }
 
         $this->iniciarSesion($request, $usuario);
@@ -53,14 +50,11 @@ class LoginController extends Controller
 
         $usuario = Usuario::where('usuario', $usuario_login)->first();
 
-        if (!$usuario) {
-            return response()->json(['exito' => false, 'mensaje' => 'No existe una cuenta con ese usuario.']);
+        if (!$usuario || !Hash::check($contrasena, $usuario->contrasena)) {
+            return response()->json(['exito' => false, 'mensaje' => 'Credenciales inválidas.']);
         }
         if ($usuario->estado !== 'activo') {
-            return response()->json(['exito' => false, 'mensaje' => 'Esta cuenta está inactiva.']);
-        }
-        if (!Hash::check($contrasena, $usuario->contrasena)) {
-            return response()->json(['exito' => false, 'mensaje' => 'Contraseña incorrecta.']);
+            return response()->json(['exito' => false, 'mensaje' => 'Credenciales inválidas.']);
         }
 
         $this->iniciarSesion($request, $usuario);

@@ -33,7 +33,7 @@ class CatalogoController extends Controller
         if ($busqueda !== '') {
             // Se registra la búsqueda una sola vez (no al cambiar de página u orden)
             if (session('ultima_busqueda') !== $busqueda) {
-                BusquedaLog::create(['termino' => $busqueda]);
+                BusquedaLog::create(['termino' => mb_substr($busqueda, 0, 150)]);
                 session(['ultima_busqueda' => $busqueda]);
             }
 

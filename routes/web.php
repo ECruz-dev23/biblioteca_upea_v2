@@ -22,10 +22,11 @@ Route::resource('reservas', ReservaController::class)->only(['index', 'store']);
 Route::resource('opiniones', OpinionController::class)->only(['create', 'store']);
 
 /* ================= AUTENTICACIÓN ================= */
+
 Route::get('auth/login', [LoginController::class, 'showLoginForm'])->name('login');
-Route::post('auth/login', [LoginController::class, 'login'])->name('login.post');
-Route::post('auth/login-ajax', [LoginController::class, 'ajax'])->name('auth.login.ajax');
-Route::post('auth/registro', [RegistroController::class, 'store'])->name('auth.registro');
+Route::post('auth/login', [LoginController::class, 'login'])->name('login.post')->middleware('throttle:6,1');
+Route::post('auth/login-ajax', [LoginController::class, 'ajax'])->name('auth.login.ajax')->middleware('throttle:6,1');
+Route::post('auth/registro', [RegistroController::class, 'store'])->name('auth.registro')->middleware('throttle:6,1');
 Route::post('auth/logout', [LoginController::class, 'logout'])->name('logout');
 
 /* ================= PANEL ADMINISTRADOR ================= */
@@ -44,13 +45,13 @@ Route::prefix('admin')->name('admin.')->middleware('rol:administrador')->group(f
     Route::get('opiniones/pdf', [Admin\OpinionController::class, 'pdf'])->name('opiniones.pdf');
     Route::resource('opiniones', Admin\OpinionController::class)->only(['index', 'store']);
 
-        Route::patch('prestamos/{prestamo}/devolver', [PrestamoController::class, 'devolver'])->name('prestamos.devolver');
+    Route::patch('prestamos/{prestamo}/devolver', [PrestamoController::class, 'devolver'])->name('prestamos.devolver');
     Route::patch('prestamos/{prestamo}/prestar', [PrestamoController::class, 'prestar'])->name('prestamos.prestar');
     Route::patch('prestamos/{prestamo}/cancelar', [PrestamoController::class, 'cancelar'])->name('prestamos.cancelar');
 });
 
 /* ================= PANEL AYUDANTES (pasantes / becari@s) ================= */
-    Route::prefix('ayudantes')->name('ayudantes.')->middleware('rol:pasante,becario')->group(function () {
+Route::prefix('ayudantes')->name('ayudantes.')->middleware('rol:pasante,becario')->group(function () {
     Route::get('/', [Ayudante\DashboardController::class, 'index'])->name('dashboard');
 
     Route::resource('libros', Ayudante\LibroController::class)->only(['index']);
@@ -67,6 +68,4 @@ Route::prefix('admin')->name('admin.')->middleware('rol:administrador')->group(f
     Route::resource('libros', Ayudante\LibroController::class)->only(['index', 'create', 'store', 'edit', 'update']);
 
     Route::resource('opiniones', Ayudante\OpinionController::class)->only(['create', 'store']);
-
-    
 });

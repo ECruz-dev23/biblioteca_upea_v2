@@ -13,7 +13,7 @@ class Libro extends Model
     public $timestamps = false;
 
     protected $fillable = [
-        'codigo', 'isbn','portada', 'titulo', 'autor', 'editorial', 'anio_publicacion', 'id_categoria',
+        'codigo', 'isbn', 'portada', 'titulo', 'autor', 'editorial', 'anio_publicacion', 'id_categoria',
         'descripcion', 'cantidad_total', 'cantidad_disponible', 'ubicacion',
         'contador_vistas', 'estado',
     ];
@@ -31,13 +31,14 @@ class Libro extends Model
         'disponibles'   => 'Más ejemplares disponibles',
     ];
 
-    // Busca por título, autor, código, ISBN o editorial
+    // Busca por título, autor, código, ISBN o editorial (escapando comodines % y _)
     public function scopeBuscar($query, string $texto)
     {
         if ($texto === '') {
             return $query;
         }
-        $like = "%$texto%";
+        $escapado = addcslashes($texto, '%_\\');
+        $like = "%$escapado%";
 
         return $query->where(function ($w) use ($like) {
             $w->where('titulo', 'like', $like)
@@ -62,6 +63,7 @@ class Libro extends Model
             default         => $query->orderBy('titulo'),
         };
     }
+
     public function getPortadaUrlAttribute(): ?string
     {
         return $this->portada ? asset('img/portadas/' . $this->portada) : null;

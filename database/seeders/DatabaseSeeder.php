@@ -26,7 +26,7 @@ class DatabaseSeeder extends Seeder
             [
                 'nombre_completo' => 'Administrador General',
                 'correo'          => 'admin@upea.bo',
-                'contrasena'      => Hash::make('admin123'),
+                'contrasena'      => Hash::make(env('ADMIN_INITIAL_PASSWORD', \Illuminate\Support\Str::password(24))),
                 'rol'             => 'administrador',
                 'estado'          => 'activo',
             ]

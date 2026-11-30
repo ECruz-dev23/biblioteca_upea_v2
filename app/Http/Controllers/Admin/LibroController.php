@@ -6,8 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Categoria;
 use App\Models\Libro;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class LibroController extends Controller
 {
@@ -20,9 +20,9 @@ class LibroController extends Controller
             'titulo'           => ['required', 'max:200'],
             'autor'            => ['required', 'max:150'],
             'editorial'        => ['nullable', 'max:100'],
-            'anio_publicacion' => 'nullable|date',
+            'anio_publicacion' => ['nullable', 'date'],
             'id_categoria'     => ['nullable', 'exists:categorias,id_categoria'],
-            'descripcion'      => ['nullable'],
+            'descripcion'      => ['nullable', 'max:2000'],
             'cantidad_total'   => ['required', 'integer', 'min:1'],
             'ubicacion'        => ['nullable', 'max:50'],
         ];
@@ -34,23 +34,24 @@ class LibroController extends Controller
         $invalido = 'Error: el código ya existe o los datos son inválidos.';
 
         return [
-            'codigo.required' => $obligatorios,
-            'titulo.required' => $obligatorios,
-            'autor.required'  => $obligatorios,
-            'codigo.unique'   => $invalido,
-            'isbn.unique'     => 'Error: ese ISBN ya está registrado en otro libro.',
-            'isbn.max'        => $invalido,
-            'portada.image'   => 'Error: la portada debe ser una imagen.',
-            'portada.mimes'   => 'Error: la portada debe ser JPG, JPEG, PNG o WEBP.',
-            'portada.max'     => 'Error: la portada no puede superar los 2 MB.',
-            'codigo.max'      => $invalido,
-            'titulo.max'      => $invalido,
-            'autor.max'       => $invalido,
-            'editorial.max'   => $invalido,
-            'ubicacion.max'   => $invalido,
-            'anio_publicacion.integer' => $invalido,
-            'cantidad_total.*' => $invalido,
-            'id_categoria.exists' => $invalido,
+            'codigo.required'       => $obligatorios,
+            'titulo.required'       => $obligatorios,
+            'autor.required'        => $obligatorios,
+            'codigo.unique'         => $invalido,
+            'isbn.unique'           => 'Error: ese ISBN ya está registrado en otro libro.',
+            'isbn.max'              => $invalido,
+            'portada.image'         => 'Error: la portada debe ser una imagen.',
+            'portada.mimes'         => 'Error: la portada debe ser JPG, JPEG, PNG o WEBP.',
+            'portada.max'           => 'Error: la portada no puede superar los 2 MB.',
+            'codigo.max'            => $invalido,
+            'titulo.max'            => $invalido,
+            'autor.max'             => $invalido,
+            'editorial.max'         => $invalido,
+            'ubicacion.max'         => $invalido,
+            'descripcion.max'       => $invalido,
+            'anio_publicacion.date' => $invalido,
+            'cantidad_total.*'      => $invalido,
+            'id_categoria.exists'   => $invalido,
         ];
     }
 
@@ -59,6 +60,7 @@ class LibroController extends Controller
     {
         return request()->routeIs('admin.*') ? 'admin' : 'ayudantes';
     }
+
     private function guardarPortada(Request $request, ?string $anterior = null): ?string
     {
         if (!$request->hasFile('portada')) {
@@ -161,5 +163,4 @@ class LibroController extends Controller
 
         return redirect()->route('admin.libros.index')->with('msg', 'Libro reactivado correctamente');
     }
-    
 }

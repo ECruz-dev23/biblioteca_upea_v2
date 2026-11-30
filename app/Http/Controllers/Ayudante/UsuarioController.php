@@ -18,7 +18,7 @@ class UsuarioController extends Controller
         'nombre_referencia', 'telefono_referencia', 'direccion_referencia',
     ];
 
-   private function datosPorRol(Request $request, string $rol): array
+    private function datosPorRol(Request $request, string $rol): array
     {
         $datos = $request->only(self::CAMPOS_COMUNES);
         $datos['materia']  = $rol === 'docente' ? $request->input('materia') : null;
@@ -36,7 +36,8 @@ class UsuarioController extends Controller
 
         $usuarios = Usuario::whereIn('rol', self::ROLES)
             ->when($busqueda !== '', function ($q) use ($busqueda) {
-                $like = "%$busqueda%";
+                $escapado = addcslashes($busqueda, '%_\\');
+                $like = "%$escapado%";
                 $q->where(function ($w) use ($like) {
                     $w->where('nombre_completo', 'like', $like)
                       ->orWhere('usuario', 'like', $like)
@@ -64,15 +65,22 @@ class UsuarioController extends Controller
         $duplicado = 'Error: el usuario o el correo ya están registrados, o hubo un problema al guardar los datos.';
 
         $request->validate([
-            'nombre_completo' => ['required'],
-            'usuario'         => ['required', 'regex:/^\S+$/', 'unique:usuarios,usuario'],
-            'correo'          => ['required', 'email', 'unique:usuarios,correo'],
-            'ci'              => ['required'],
-            'contrasena'      => ['required', 'min:6'],
-            'rol'             => ['required', 'in:estudiante,docente'],
-            'materia'         => ['required_if:rol,docente'],
-            'semestre'        => ['required_if:rol,estudiante'],
-            'curso'           => ['required_if:rol,estudiante'],
+            'nombre_completo'        => ['required', 'max:150'],
+            'usuario'                => ['required', 'max:60', 'regex:/^\S+$/', 'unique:usuarios,usuario'],
+            'correo'                 => ['required', 'email', 'max:150', 'unique:usuarios,correo'],
+            'ci'                     => ['required', 'max:20'],
+            'contrasena'             => ['required', 'min:6', 'max:100'],
+            'rol'                    => ['required', 'in:estudiante,docente'],
+            'registro_universitario' => ['nullable', 'max:30'],
+            'carrera'                => ['nullable', 'max:100'],
+            'telefono'               => ['nullable', 'max:20'],
+            'direccion'              => ['nullable', 'max:200'],
+            'nombre_referencia'      => ['nullable', 'max:150'],
+            'telefono_referencia'    => ['nullable', 'max:20'],
+            'direccion_referencia'   => ['nullable', 'max:200'],
+            'materia'                => ['required_if:rol,docente', 'nullable', 'max:100'],
+            'semestre'               => ['required_if:rol,estudiante', 'nullable', 'max:30'],
+            'curso'                  => ['required_if:rol,estudiante', 'nullable', 'max:30'],
         ], [
             'nombre_completo.required' => $obligatorios,
             'usuario.required'         => $obligatorios,
@@ -102,6 +110,7 @@ class UsuarioController extends Controller
                 'rol'             => $rol,
             ], $this->datosPorRol($request, $rol)));
         } catch (\Throwable $e) {
+            report($e);
             return back()->withInput()->with('error', $duplicado);
         }
 
@@ -122,16 +131,23 @@ class UsuarioController extends Controller
         $mensajeDup = 'Error al actualizar. Verifique que el usuario y el correo no estén duplicados.';
 
         $request->validate([
-            'nombre_completo'  => ['required'],
-            'usuario'          => ['required', 'regex:/^\S+$/', Rule::unique('usuarios', 'usuario')->ignore($usuario->id_usuario, 'id_usuario')],
-            'correo'           => ['required', 'email', Rule::unique('usuarios', 'correo')->ignore($usuario->id_usuario, 'id_usuario')],
-            'ci'               => ['required'],
-            'rol'              => ['required', 'in:estudiante,docente'],
-            'estado'           => ['required', 'in:activo,inactivo'],
-            'nueva_contrasena' => ['nullable', 'min:6'],
-            'materia'          => ['required_if:rol,docente'],
-            'semestre'        => ['required_if:rol,estudiante'],
-            'curso'           => ['required_if:rol,estudiante'],
+            'nombre_completo'        => ['required', 'max:150'],
+            'usuario'                => ['required', 'max:60', 'regex:/^\S+$/', Rule::unique('usuarios', 'usuario')->ignore($usuario->id_usuario, 'id_usuario')],
+            'correo'                 => ['required', 'email', 'max:150', Rule::unique('usuarios', 'correo')->ignore($usuario->id_usuario, 'id_usuario')],
+            'ci'                     => ['required', 'max:20'],
+            'rol'                    => ['required', 'in:estudiante,docente'],
+            'estado'                 => ['required', 'in:activo,inactivo'],
+            'nueva_contrasena'       => ['nullable', 'min:6', 'max:100'],
+            'registro_universitario' => ['nullable', 'max:30'],
+            'carrera'                => ['nullable', 'max:100'],
+            'telefono'               => ['nullable', 'max:20'],
+            'direccion'              => ['nullable', 'max:200'],
+            'nombre_referencia'      => ['nullable', 'max:150'],
+            'telefono_referencia'    => ['nullable', 'max:20'],
+            'direccion_referencia'   => ['nullable', 'max:200'],
+            'materia'                => ['required_if:rol,docente', 'nullable', 'max:100'],
+            'semestre'               => ['required_if:rol,estudiante', 'nullable', 'max:30'],
+            'curso'                  => ['required_if:rol,estudiante', 'nullable', 'max:30'],
         ], [
             'nombre_completo.required' => 'El nombre completo es obligatorio.',
             'usuario.required'         => 'El usuario es obligatorio.',
@@ -161,6 +177,7 @@ class UsuarioController extends Controller
         try {
             $usuario->update($datos);
         } catch (\Throwable $e) {
+            report($e);
             return back()->withInput()->with('error', $mensajeDup);
         }
 

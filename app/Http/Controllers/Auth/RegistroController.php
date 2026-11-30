@@ -21,7 +21,7 @@ class RegistroController extends Controller
         $carrera = trim((string) $request->input('carrera'));
         $telefono = trim((string) $request->input('telefono'));
         $semestre = trim((string) $request->input('semestre'));
-        $curso = trim((string) $request->input('curso'));   
+        $curso = trim((string) $request->input('curso'));
         $clave = (string) $request->input('contrasena');
 
         if ($carrera === '') {
@@ -31,8 +31,11 @@ class RegistroController extends Controller
         if ($nombre === '' || $usuario_login === '' || $correo === '' || $ci === '' || $semestre === '' || $curso === '' || $clave === '') {
             return $this->error('Nombre, usuario, correo, CI, semestre, curso y contraseña son obligatorios.');
         }
-        if (strlen($clave) < 6) {
-            return $this->error('La contraseña debe tener al menos 6 caracteres.');
+        if (mb_strlen($nombre) > 150 || mb_strlen($usuario_login) > 60 || mb_strlen($correo) > 150 || mb_strlen($ci) > 20 || mb_strlen($registro) > 30 || mb_strlen($carrera) > 100 || mb_strlen($telefono) > 20 || mb_strlen($semestre) > 30 || mb_strlen($curso) > 30) {
+            return $this->error('Uno o más campos superan la longitud máxima permitida.');
+        }
+        if (strlen($clave) < 6 || strlen($clave) > 100) {
+            return $this->error('La contraseña debe tener entre 6 y 100 caracteres.');
         }
         if (!filter_var($correo, FILTER_VALIDATE_EMAIL)) {
             return $this->error('Correo electrónico no válido.');
@@ -40,7 +43,7 @@ class RegistroController extends Controller
         if (preg_match('/\s/', $usuario_login)) {
             return $this->error('El nombre de usuario no puede tener espacios.');
         }
-        if (Usuario::where('usuario', $usuario_login)->orWhere('correo', $correo)->exists()) {
+        if (Usuario::where('usuario', $usuario_login)->orWhere('correo', $correo)->orWhere('ci', $ci)->exists()) {
             return $this->error('Ese usuario, correo o CI ya está registrado.');
         }
 
@@ -59,6 +62,7 @@ class RegistroController extends Controller
                 'curso'                  => $curso,
             ]);
         } catch (\Throwable $e) {
+            report($e);
             return $this->error('Ocurrió un error al registrar la cuenta.');
         }
 

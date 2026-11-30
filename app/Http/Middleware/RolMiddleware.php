@@ -13,7 +13,13 @@ class RolMiddleware
     {
         $usuario = Auth::user();
 
-        if (!$usuario || !in_array($usuario->rol, $roles)) {
+        if (!$usuario || $usuario->estado !== 'activo' || !in_array($usuario->rol, $roles)) {
+            if ($usuario && $usuario->estado !== 'activo') {
+                Auth::logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+            }
+
             return redirect()->route('login');
         }
 

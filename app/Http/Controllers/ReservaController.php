@@ -39,9 +39,6 @@ class ReservaController extends Controller
         if (!$usuario || !$usuario->esEstudiante()) {
             return response()->json(['exito' => false, 'mensaje' => 'Debes iniciar sesión como estudiante para reservar un libro.']);
         }
-        
-        $forzar = $request->boolean('forzar_horario');
-        $fueraDeHorario = !Prestamo::dentroDeHorario();
 
         if (!Prestamo::dentroDeHorario()) {
             return response()->json(['exito' => false, 'mensaje' => 'Las reservas se atienden de ' . Prestamo::HORA_APERTURA . ' a ' . Prestamo::HORA_CIERRE . '. Intenta nuevamente dentro de ese horario.']);
@@ -56,14 +53,8 @@ class ReservaController extends Controller
         }
 
         $id_libro = (int) $request->input('id_libro', 0);
-        $observaciones = trim((string) $request->input('observaciones', ''));
-        
-        // Reserva confirmada fuera de horario (2.º intento): si es después del cierre queda para el
-        // siguiente día de atención, para que no se cancele de inmediato por vencimiento del día.
-        $ahora = Prestamo::ahora();
-        $hoy = ($fueraDeHorario && $ahora->format('H:i') > Prestamo::HORA_CIERRE)
-            ? $ahora->copy()->addDay()->toDateString()
-            : $ahora->toDateString();
+        $observaciones = mb_substr(trim((string) $request->input('observaciones', '')), 0, 255);
+        $hoy = Prestamo::ahora()->toDateString();
 
         try {
             $resultado = DB::transaction(function () use ($id_libro, $usuario, $hoy, $observaciones) {
@@ -96,6 +87,7 @@ class ReservaController extends Controller
                 return ['libro' => $libro, 'prestamo' => $prestamo];
             });
         } catch (\Throwable $e) {
+            report($e);
             return response()->json(['exito' => false, 'mensaje' => 'Ocurrió un error al registrar la reserva.']);
         }
 
